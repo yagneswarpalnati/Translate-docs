@@ -1,0 +1,144 @@
+{
+  "spec_version": "3.0.0",
+  "document_type": "google_translation_billing_requirements",
+  "application": {
+    "name": "TeluguToEnglishDocumentTranslator",
+    "primary_goal": "Translate Telugu documents to English with better quality using Google Translation and return translated DOCX/PDF outputs.",
+    "deployment_mode": "multi_tenant_client_billed"
+  },
+  "phases": {
+    "phase_1_test": {
+      "objective": "Enable Google Translation API for quality testing with no internal recharge model.",
+      "billing_model": "bring_your_own_google_api_key",
+      "who_pays_google": "client",
+      "requirements": [
+        "User can choose provider: free or google_v2",
+        "User can enter Google API key in app",
+        "App validates API key before translation",
+        "Translation API uses client key when provider=google_v2",
+        "PDF export pipeline uses same provider for line translation",
+        "Show Google billing link in app"
+      ]
+    },
+    "phase_2_recharge": {
+      "objective": "Add internal credit wallet and recharge workflow when service-managed keys are used.",
+      "billing_model": "app_managed_google_project_plus_wallet",
+      "requirements": [
+        "Track usage per customer",
+        "Debit credits per translation operation",
+        "Recharge credits (payment gateway integration)",
+        "Block new jobs when credits are depleted"
+      ],
+      "status": "planned_not_implemented"
+    }
+  },
+  "provider_requirements": {
+    "supported_providers": [
+      {
+        "id": "free",
+        "description": "Fallback provider (unofficial web translation)",
+        "billing": "none"
+      },
+      {
+        "id": "google_v2",
+        "description": "Google Cloud Translation API using client API key",
+        "billing": "client_google_cloud_project"
+      }
+    ],
+    "default_provider": "free"
+  },
+  "api_contracts": {
+    "validate_google_key": {
+      "endpoint": "/api/google/validate-key",
+      "method": "POST",
+      "request_json": {
+        "apiKey": "string"
+      },
+      "response_json": {
+        "valid": "boolean",
+        "message": "string?"
+      }
+    },
+    "translate_document_v1": {
+      "endpoint": "/v1/translate/document",
+      "method": "POST",
+      "request_json_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "content_base64", "source_lang", "target_lang"],
+        "properties": {
+          "document_id": { "type": "string" },
+          "content_base64": { "type": "string" },
+          "source_lang": { "type": "string", "enum": ["te"] },
+          "target_lang": { "type": "string", "enum": ["en"] },
+          "file_type": { "type": "string" },
+          "strict_mode": { "type": "boolean" },
+          "provider": { "type": "string", "enum": ["free", "google_v2"] },
+          "google_api_key": { "type": "string" }
+        }
+      },
+      "response_json_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "status", "translated_content_base64", "quality_report"],
+        "properties": {
+          "document_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["completed", "needs_review", "failed"] },
+          "translated_content_base64": { "type": "string" },
+          "quality_report": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["semantic_similarity_score", "critical_errors", "major_errors", "minor_errors", "confidence"],
+            "properties": {
+              "semantic_similarity_score": { "type": "number" },
+              "critical_errors": { "type": "integer" },
+              "major_errors": { "type": "integer" },
+              "minor_errors": { "type": "integer" },
+              "confidence": { "type": "number" }
+            }
+          },
+          "segment_trace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source_segment", "target_segment", "confidence"],
+              "properties": {
+                "source_segment": { "type": "string" },
+                "target_segment": { "type": "string" },
+                "confidence": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "export_document": {
+      "endpoint": "/api/export-document",
+      "method": "POST",
+      "request_type": "multipart/form-data",
+      "request_fields": {
+        "file": "binary_optional",
+        "translatedText": "string_required",
+        "format": "docx|pdf_required",
+        "provider": "free|google_v2_required",
+        "googleApiKey": "string_required_if_provider_google_v2"
+      },
+      "response": "binary_file_stream"
+    }
+  },
+  "ui_requirements": {
+    "provider_selector": true,
+    "google_key_input": true,
+    "google_key_validation_button": true,
+    "google_billing_link": "https://console.cloud.google.com/billing",
+    "download_buttons": ["Download PDF", "DOCX", "Export PDF", "Download TXT"]
+  },
+  "acceptance_criteria": [
+    "When provider=google_v2 and valid key is provided, translation uses Google API",
+    "When provider=google_v2 and key missing, API returns validation error",
+    "PDF export uses selected provider for line-level translation",
+    "Client can click billing link and manage Google payment directly",
+    "Phase 1 works without implementing internal recharge wallet"
+  ]
+}
